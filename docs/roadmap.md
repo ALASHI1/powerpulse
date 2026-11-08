@@ -1,27 +1,29 @@
-# Implementation roadmap
-
-Phases follow the master development brief. Status reflects what is in the repository now.
+# Roadmap
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 0. Discovery and architecture | Architecture doc, roadmap, repo structure, version research | **Done** (overview, ADRs, research notes; version pins still to confirm) |
-| 1. Backend foundation | Backend accepting simulated telemetry | **Partly done**: domain, contracts, router, dev server, tests. Remaining: Firebase Functions wrapper, Firestore repository, Firebase Auth, security rules, scheduled offline sweep, notifier |
-| 2. React Native app | Android and iOS dev builds with simulated data | **Not started** |
-| 3. Widgets | Native Android and iOS home-screen widgets | **Not started** |
-| 4. Firmware | ESP-IDF firmware compiling, with mocked ADC and logic tests | **Not started** |
-| 5. Hardware integration | Physically verified prototype | **Blocked** on component specs (see [hardware/open-questions.md](hardware/open-questions.md)) |
-| 6. Production preparation | PCB, enclosure, test procedures, regulatory | **Not started**, after Phase 5 |
+| 0. Architecture | Architecture, decisions, version research | **Done** (rewritten for the Django design) |
+| 1. Server | Django API, device auth, boot and read-now, tests | **Done in code.** Not yet run in Docker, on Postgres, or deployed |
+| 1b. Hosting | Docker image, compose stack, broker, Cloud Run, Supabase | **Written, not run.** Blocked on Docker and the GCP billing account |
+| 2. App | Expo app: sign-in, dashboard, read-now button, claim flow | **Not started** |
+| 3. Widgets | Native Android and iOS widgets | **Not started** |
+| 4. Firmware | ESP-IDF: ADC, boot report, MQTT subscribe, read-now answer, OTA design | **Not started** |
+| 5. Hardware | Physically verified prototype | **Blocked** on component specs |
+| 6. Production | PCB, enclosure, test procedures, regulatory | **Not started** |
 
 ## Next steps, in order
 
-1. **Phase 1 completion:** wrap the service in a Firebase Functions HTTP handler; implement a Firestore `DeviceRepository` with deterministic telemetry document ids; add the scheduled offline sweep that emits `DEVICE_OFFLINE`; write Firestore security rules with emulator tests.
-2. **Confirm versions:** ESP-IDF (latest stable 5.5.x patch unless docs show otherwise), Expo SDK (confirm stable release), Firebase Functions Node runtime. Record the pins in the architecture doc.
-3. **Phase 4 start (firmware):** ESP-IDF project skeleton, partition table with two OTA slots, NVS-persisted sequence counter, ADC conversion and estimation module with mocked input and tests. Starts before hardware arrives, because its logic is testable without a board.
-4. **Phase 2 start (app):** after the Expo SDK is confirmed and the workspace peer-dependency issue is resolved.
+1. **Start Docker** (OrbStack) and run `docker compose build` and the test suite on Postgres.
+2. **Run the broker** locally and the end-to-end check in [testing/test-plan.md](testing/test-plan.md).
+3. **Enable billing** on the `powerpulsetech` GCP project, then create the e2-micro VM in us-central1 with Mosquitto and TLS.
+4. **Deploy** the server to Cloud Run with Supabase Postgres, and point the broker's `pp-server` login at it.
+5. **Decide** the open product questions: notification wording, whether brownout resets alert, and the stale threshold.
+6. **Phase 2:** the app, starting with sign-in and the read-now button.
+7. **Phase 4:** firmware, starting with the boot report and the MQTT subscriber, which can be tested without the power circuit.
 
 ## Decisions still open
 
-- Device authentication scheme (ADR-003 and [architecture/overview.md](architecture/overview.md) section 5).
-- BLE provisioning library and flow.
-- OTA hosting and signing key management.
-- Exact notification wording for restoration candidates.
+- Device credential scheme, after the first hardware tests (see [architecture/overview.md](architecture/overview.md), ADR-005).
+- Notification delivery: FCM and APNs through Expo.
+- Firmware OTA hosting and signing.
+- Whether to add a second broker for redundancy.

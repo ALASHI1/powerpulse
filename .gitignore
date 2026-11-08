@@ -24,3 +24,13 @@ firmware/**/sdkconfig.old
 .idea/
 .vscode/
 *.log
+
+# MQTT password file (hashes). Generated per environment, never committed.
+mqtt/passwd
+
+# Python server
+server/.venv/
+server/db.sqlite3
+server/staticfiles/
+__pycache__/
+*.pyc

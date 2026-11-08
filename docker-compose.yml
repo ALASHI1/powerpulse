@@ -1,0 +1,43 @@
+# Local development stack. Production uses Cloud Run (server) + Supabase (Postgres) + the GCP VM (broker).
+# Nothing here contains real secrets. Passwords below are for this laptop only.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: powerpulse
+      POSTGRES_USER: powerpulse
+      POSTGRES_PASSWORD: local-only-password
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./mqtt/mosquitto.dev.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mqtt/acl:/mosquitto/config/acl:ro
+      - ./mqtt/passwd:/mosquitto/config/passwd
+
+  web:
+    build: ./server
+    depends_on:
+      - db
+      - mqtt
+    environment:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: local-only-secret
+      DATABASE_URL: postgres://powerpulse:local-only-password@db:5432/powerpulse
+      MQTT_HOST: mqtt
+      MQTT_PORT: "1883"
+      MQTT_TLS: "0"
+      MQTT_USERNAME: pp-server
+      MQTT_PASSWORD: local-only-server-password
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata:

@@ -1,19 +1,23 @@
 # Changelog
 
-## 0.1.0 — Foundation (unreleased)
+## Unreleased
+
+### Changed
+- **Backend rewritten in Django** (from TypeScript). Django REST framework, PostgreSQL in production, Docker for packaging.
+- **Device model changed:** the device reads voltage once at boot and answers "read now" requests. There are no periodic heartbeats or telemetry, so there is no online/offline state.
+- Commands reach the device over MQTT (Mosquitto broker), because the device sits behind a home router.
+- Power policy: a power-on boot creates a restoration *candidate*, never a confirmed restoration.
 
 ### Added
-- Monorepo with npm workspaces: `packages/shared-types`, `packages/device-protocol`, `backend`, `tools/device-simulator`.
-- Zod data contracts for telemetry, heartbeats, claim requests, device views, and events.
-- Device status derivation that keeps power state, connectivity, and measurement quality separate.
-- Power-restoration inference that emits a candidate, never a confirmed restoration. See [docs/architecture/power-detection.md](docs/architecture/power-detection.md).
-- Transport-agnostic device service and router covering claim, heartbeat, telemetry, device views, and events.
-- Scrypt-hashed, single-use, expiring claim codes.
-- Idempotent ingestion keyed on device sequence numbers.
-- Local dev server (insecure header auth, guarded).
-- Device simulator with named scenarios: `nominal`, `power-cut-restore`, `wifi-drop`.
-- 57 automated tests, plus strict typechecking of source and tests.
-- Architecture, API, testing, hardware, and roadmap documentation.
+- Django app `devices`: claim, ownership, device token auth, boot and reading endpoints, read-now, events, admin.
+- Management commands: `provision_device`, `prune_readings`.
+- Mosquitto configs with an ACL: devices read only their own command topic.
+- Dockerfile and `docker-compose.yml` for local development (not yet built).
+- Python device simulator at `tools/device_simulator.py`.
+- 34 Django tests.
 
-### Not included
-- Firmware, mobile application, native widgets, Firebase deployment, device authentication, OTA. See [docs/roadmap.md](docs/roadmap.md).
+### Removed
+- The TypeScript backend, shared contracts, device-protocol rules, and the TypeScript simulator. They are in git history at commit `865914b`.
+
+### Not yet
+- Firmware, mobile app, widgets, push notifications, deployment. See [docs/roadmap.md](docs/roadmap.md).

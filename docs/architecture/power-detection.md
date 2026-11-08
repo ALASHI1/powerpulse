@@ -1,71 +1,51 @@
-# Power state and restoration detection policy
+# Power detection and restoration policy
 
-Status: **Implemented** (backend and shared logic, unit and simulated integration tests). **Hardware-verified: no.**
+Status: **Implemented** in the Django server, with unit tests. **Hardware-verified: no.**
 
-## Why this document exists
+## What the device does
 
-PowerPulse has no backup battery. When public electricity fails, the device stops, and it cannot tell the cloud. So the backend has to infer power from the messages it does receive. This policy defines what each state means and where the inference is uncertain.
+- It reads the voltage **once per boot** and sends it to the server.
+- It answers a **read-now** request when a user asks for a fresh reading.
+- It sends nothing else. No heartbeats, no periodic readings.
 
-## States
+The device is always plugged into public power, so it is always able to run. But the server has no way to know the device is powered unless the device contacts it.
 
-| Field | Values | Meaning |
+## What the server can know
+
+| Question | Answer | Why |
 |---|---|---|
-| `powerState` | `POWER_AVAILABLE` | The device reported recently. Public power is available at the device. |
-| | `DEVICE_OFFLINE` | No recent contact. **Power state unknown.** Does not mean an outage. |
-| | `UNKNOWN` | Device has never connected. |
-| `connectivityState` | `ONLINE`, `OFFLINE`, `NEVER_SEEN` | Whether the backend has heard from the device. Independent of power. |
-| `measurementQuality` | `estimated`, `out_of_range`, `saturated`, `invalid`, `no_reading` | Trust in the last voltage reading. |
-| `isStale` | boolean | The last reading is older than `staleReadingSeconds`. |
+| Did the device start up? | Yes, with a time and reset reason | Boot reports |
+| Did public power come back? | **Probably**, when the reset reason is `power_on` | A device powers up after mains returns |
+| Is the device powered right now? | **Unknown** | Silence is not evidence of an outage |
+| Is the reading recent? | Yes or no, against `PP_READING_STALE_AFTER_SECONDS` | Timestamp of the last reading |
 
-A silent device is never reported as `POWER_AVAILABLE`, and it is never reported as a confirmed outage.
+The app must not show "Power is ON" or "Power is OFF" as a live fact. It shows the last reading, when it was taken, and whether that is stale.
 
-## Thresholds (provisional defaults, `DEFAULT_TIMING` in `packages/device-protocol`)
+## Restoration candidate
 
-| Setting | Default | Notes |
-|---|---|---|
-| Heartbeat interval | 30 s | Device side |
-| Telemetry interval | 30 s | Device side |
-| Offline threshold | 90 s | About three missed heartbeats |
-| Stale reading threshold | 300 s | Provisional |
+A boot with reset reason `power_on` creates a `POWER_RESTORATION_CANDIDATE` event, with this detail text:
 
-These are starting values from the product spec. They must be validated on hardware, including how often the ESP32 really wakes and sends.
+> The device powered up. Public power is probably available, but this is not confirmed.
 
-## Restoration policy
+Why it's a candidate and not a confirmed restoration:
 
-A **restoration candidate** is emitted when a device returns after a silent gap longer than the offline threshold.
+- A power-on reset happens when the mains returns. It also happens after someone unplugs and replugs the device, or after a power dip that the device survived.
+- Watchdog and software resets are crashes, not power events, so they do not create a candidate. A brownout reset is recorded but does not create a candidate.
 
-- Event kind: `POWER_RESTORATION_CANDIDATE`. The name is deliberately not "restored".
-- Detail text states that Wi-Fi or internet loss cannot be excluded.
-- Emitted once per return. Later heartbeats from the same online session produce no further notification.
-- First-ever contact emits `DEVICE_ONLINE` only, never a restoration candidate.
-- An ordinary heartbeat from an online device emits nothing.
+Duplicate protection: each event's id is `device:kind:boot_id`, and events are stored with that id as a unique key. A repeated boot upload never creates a second event.
 
-### Why a reconnect is not proof of restoration
+## What we are not doing yet
 
-From the backend, these look the same:
+- **No "device went quiet" alert.** Without check-ins the server cannot tell "off" from "no network". This was a deliberate choice.
+- **No live power check.** The read-now button asks the device for a fresh voltage, but a failed or slow answer doesn't mean there is no power.
+- **No notification delivery.** Events are recorded and logged. Push notifications (FCM/APNs) are not connected.
 
-1. Public power failed, then came back. The device rebooted and reconnected.
-2. The router or Wi-Fi dropped, power never failed. The device reconnected.
-3. The internet dropped for a few minutes.
+## Open questions
 
-The **simulated** `wifi-drop` scenario demonstrates case 2 producing the same candidate as case 1.
+- Should a brownout reset (reason `brownout`) produce its own event? It may matter for a home with unstable mains.
+- Notification wording. Proposed title: "Public power may be back". Body: "Home Power restarted and is reachable again. Estimated voltage: 231 V." Needs product sign-off.
+- The stale threshold (600 s) is a placeholder until hardware data shows how often real readings are needed.
 
-### How uncertainty is handled
+## Tests
 
-- The app displays "Public power probably back" and the gap length, never "Power restored" as fact.
-- Notifications use the candidate wording from the spec: "NEPA Is Back!" wording is acceptable only if the notification body states it is an estimate. **Open product decision:** confirm exact wording with the product owner.
-- Duplicate suppression: each candidate has a deterministic `eventId` (`deviceId:kind:timestamp`). The notifier ignores repeats.
-- Optional future signal: if the firmware records a reboot reason or uptime, a reboot with a short uptime strengthens the power-cut hypothesis. A Wi-Fi drop with a long uptime is more likely connectivity. **Not implemented**, needs hardware data first.
-
-## Known gaps
-
-- **No offline timer yet.** `DEVICE_OFFLINE` is derived when the app or backend reads the device, but no scheduled job emits a `DEVICE_OFFLINE` event or sends an offline notification. Planned for Phase 1 completion (scheduled sweep).
-- **No power-measurement cross-check yet.** The voltage reading is not used to confirm restoration; a reading in range after the gap would strengthen the candidate, but hardware calibration is needed first.
-- **Clock source.** The backend uses its own clock as the authority. The device's `sentAt` and `measuredAt` are informational and only bounded for skew (5 minutes into the future is rejected).
-
-## Tests covering this policy
-
-- `packages/device-protocol/tests/status.test.ts`: state derivation, threshold edges, clock-skew clamp.
-- `packages/device-protocol/tests/events.test.ts`: transition rules.
-- `backend/tests/device-service.test.ts`: one candidate per return, duplicate suppression, firmware-change events.
-- `tools/device-simulator/tests/scenarios.test.ts`: power-cut and Wi-Fi-drop scenarios end to end, with silence checked as `DEVICE_OFFLINE`.
+- `server/devices/tests.py`: `BootTests` (restoration candidate, crash resets don't create one, duplicate boots ignored), `ReadNowTests`, `ReadingViewTests` (staleness).

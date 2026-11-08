@@ -1,40 +1,39 @@
 # Known limitations
 
-Current state of the repository. Each item is either on the roadmap or an open decision.
-
 ## Security
 
-- **Dev-only authentication.** The local dev server trusts `X-PP-Dev-User` and `X-PP-Dev-Device` headers. It is refused without `PP_DEV_AUTH=1` and under `NODE_ENV=production`, but it must never be exposed beyond localhost.
-- **No device credentials yet.** Devices cannot yet prove their identity. Device routes accept whatever principal the transport supplies.
-- **Claim-code brute force is only partly mitigated.** scrypt slows each guess, but there is no per-device attempt limit and no pepper yet.
-- **`DEVICE_ALREADY_CLAIMED` leaks ownership.** Accepted for V1; revisit if it becomes a privacy concern.
-- **No rate limiting** at any layer.
-- **In-memory storage only.** Data is lost on restart.
+- **Device credentials are shared secrets**, one per device, stored as a hash on the server. A leaked device token lets someone impersonate that device until it's reprovisioned. There is no rotation endpoint yet.
+- **The claim code is short.** It's protected by a slow hash and a single-use, expiring window, but there is no per-device attempt limit yet.
+- **`DEVICE_ALREADY_CLAIMED` reveals that a device exists and is owned.** Accepted for now.
+- **The broker password file must be managed by hand** (`mosquitto_passwd`) for each device. This doesn't scale past a few hundred devices and should be automated.
+- **No rate limit on sign-in** (`/v1/auth/token`). Add before public launch.
+- **Admin-created accounts only.** There is no signup or password reset.
 
 ## Functional
 
-- **Offline is derived, not emitted.** `DEVICE_OFFLINE` is computed when a device is read. No scheduled job yet emits offline events or notifications.
-- **Restoration is a candidate.** There is no independent evidence of power restoration in V1. This is the documented design, not a bug.
-- **No notification delivery.** `RecordingNotifier` only; nothing reaches a phone.
-- **No configuration or OTA endpoints.**
-- **Notification preferences are not modelled.** Every event goes to the notifier.
-- **Multi-device per user is supported by the data model**, but the API and UI have not been exercised with more than one device for one user beyond the tests.
-- **Timestamps.** The backend trusts its own clock. No NTP or time-sync behaviour is defined for the device.
+- **No "device went quiet" alert.** This follows from the design: without check-ins, silence is not evidence of anything.
+- **Restoration is a candidate.** A power-on boot is strong evidence, but someone unplugging and replugging the device looks the same.
+- **Read-now can fail for two reasons we can't distinguish:** the device is off, or its network is down. The app will show "no answer", not "no power".
+- **No notification delivery.** Events are logged only.
+- **Notification preferences** are not modelled.
+- **One device per user is the tested path.** The data model supports more.
 
 ## Measurement
 
-- **No firmware exists.** Every voltage in this repository is simulated. Simulated values are random within a band and say nothing about the physical circuit.
-- **No calibration.** The 0–400 V bounds are only plausibility limits, not accuracy claims.
-- **Estimated voltage only.** The ADC sees a scaled rectified DC bus, so readings are estimates, not true RMS.
+- **No firmware exists yet.** Every voltage in this repository is simulated, and the simulator's values are random.
+- **No calibration.** The 0–400 V bounds are plausibility limits, not accuracy claims.
+- **Estimated voltage only.** The ADC sees a scaled, rectified DC bus, so readings are estimates, not true RMS.
 
-## Tooling
+## Infrastructure
 
-- **npm peer-dependency workaround.** `.npmrc` sets `legacy-peer-deps=true` because npm 10.9 crashes resolving peers for this workspace. This will affect the Expo workspace too; re-evaluate then.
-- **Build order matters.** Packages consume each other's built `dist/`. Use the root `npm run build`, which lists workspaces in dependency order. I have not tested `npm run build --workspaces` on its own, so avoid relying on it.
-- **Tests are not in the build output.** Test files are typechecked by the root `tsconfig.tests.json`, not by each package's own `tsconfig`.
-- **Git.** The repository has no version control history yet.
+- **Nothing deployed.** The Docker image has not been built, the broker has not been run, and Cloud Run and Supabase are not set up.
+- **GCP billing is closed** on the account that owns the `powerpulsetech` project. The VM cannot be created until a billing account is active.
+- **The broker is a single point of failure** for the read-now button. Readings still reach the server at boot.
+- **Free tiers can change.** Limits in the hosting choices need re-checking before launch.
+- **Postgres is untested.** Tests use SQLite. Production uses Postgres, and differences in behaviour (for example, row locking) have not been exercised.
+- **Time is the server's clock.** Readings are stamped when they arrive, so network delay is included in the timestamp.
 
 ## Hardware
 
-- **Nothing is hardware-verified.** See [testing/test-plan.md](testing/test-plan.md) for the list.
-- **No hardware ratings are chosen.** Fuse, regulator, transformer, and divider values are open. See [hardware/open-questions.md](hardware/open-questions.md).
+- **Nothing is hardware-verified.** See [testing/test-plan.md](testing/test-plan.md).
+- **No hardware ratings are chosen.** See [hardware/open-questions.md](hardware/open-questions.md).

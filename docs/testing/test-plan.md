@@ -1,74 +1,81 @@
-# Test plan
+# Test plan and results
 
-Every result below is labelled by what was actually run. Nothing here is hardware-verified.
+Every result here is labelled by what was actually run.
 
-## How to run
-
-```bash
-npm install
-npm test            # builds shared packages in order, then runs every workspace's tests
-npm run typecheck   # strict typecheck of all source and test files
-```
-
-Manual end-to-end (dev server, insecure header auth, simulated device):
+## Run the tests
 
 ```bash
-PP_DEV_AUTH=1 PORT=8787 npm run dev -w @powerpulse/backend      # terminal 1
-npm run sim -w @powerpulse/device-simulator -- --url http://127.0.0.1:8787 --scenario power-cut-restore --speed 1
+cd server
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+DJANGO_DEBUG=1 python manage.py test devices
 ```
 
-Use `--speed 1` for offline and restoration checks. Higher speeds compress the gaps, so the 90 s real-clock offline threshold will not trigger.
-
-## Results as of this milestone
+## Results (this milestone)
 
 | Suite | Tests | Result | Level |
 |---|---|---|---|
-| `packages/shared-types` contracts | 13 | Pass | Unit |
-| `packages/device-protocol` status and events | 11 | Pass | Unit |
-| `backend` device service | 18 | Pass | Unit, in-memory repository |
-| `backend` router (auth, validation, errors) | 10 | Pass | Unit |
-| `tools/device-simulator` end-to-end scenarios | 5 | Pass | Simulated integration (in-process, controlled clock) |
-| Dev server over HTTP, manual run | 2 flows | Pass | Simulated integration (real HTTP, separate process) |
-| Strict typecheck, source and tests | all | Pass | Static |
+| Claim rules (correct, wrong, unknown, owned, expired, hashed, recorded) | 7 | Pass | Django test client, real SQLite |
+| Ownership and listing | 3 | Pass | Django test client |
+| Device authentication (missing, wrong, user-as-device, hash-only storage) | 4 | Pass | Django test client |
+| Boot reports (stored, idempotent, restoration candidate, crash reset, firmware change, validation) | 7 | Pass | Django test client |
+| Read-now and answers (publish, ownership, rate limit, broker down, answer, retry, unknown id, cross-device) | 10 | Pass | Django test client, broker **mocked** |
+| Staleness | 2 | Pass | Django test client |
+| Retention (old readings pruned, latest kept) | 1 | Pass | Django test client |
+| Provisioning (duplicate, bad code alphabet) | 2 | Pass | Management command |
+| **Total** | **34** | **All pass** | |
 
-Total automated: 57 tests, all passing.
+Manual check, against a local `runserver` with SQLite (not Postgres, not Docker):
 
-The HTTP manual run replayed 40 simulated messages with 40 accepted, then exercised a wrong claim code (`CLAIM_INVALID`), a correct claim (201), a second user's claim (`DEVICE_ALREADY_CLAIMED`), owner reads (`POWER_AVAILABLE`, `ONLINE`), and a non-owner read (404).
+- Sign-in returns a token.
+- Claim with the printed code returns 201.
+- Device boot with `power_on` returns 202, sets the latest voltage, and creates a restoration candidate event.
+- Read-now returns 503 `BROKER_UNAVAILABLE`, because no broker is configured, and leaves no request behind.
+- Device view and event list return the expected data.
 
-## Coverage by area
+## Not yet run
 
-| Area | Automated (simulated) | Hardware-verified |
+| Item | Why not | What it needs |
 |---|---|---|
-| Claim codes: wrong, expired, reused, owned | Yes | No (no device yet) |
-| Device identity matches path and body | Yes | No |
-| Telemetry validation and plausible bounds | Yes | No |
-| Duplicate telemetry and heartbeat | Yes | No |
-| Older buffered reading does not overwrite newer | Yes | No |
-| Offline state after heartbeats stop | Yes (simulated) | No |
-| Restoration candidate, single notification | Yes (simulated) | No |
-| Wi-Fi drop produces the same candidate | Yes (simulated) | No |
-| Stale reading flagging | Yes | No |
-| ADC conversion, filtering, voltage estimation | **Not started** (Phase 4) | No |
-| Wi-Fi reconnection and backoff | **Not started** (Phase 4) | No |
-| OTA: install, interruption, rollback | **Not started** (Phase 4) | No |
-| Mobile dashboard, widgets, notifications | **Not started** (Phases 2–3) | No |
+| Docker image build | Docker daemon not running | Start OrbStack, then `docker compose build` |
+| Postgres test run | Tests use SQLite | Run the tests against the compose Postgres |
+| Real Mosquitto broker: ACL, password file, TLS | Homebrew install failed on this machine; no Docker | Docker, or a working Homebrew |
+| Device simulator end to end over MQTT | Needs a broker | As above |
+| Deployed Cloud Run and Supabase | Not created | GCP billing account (see below) |
+| Firmware, app, widgets, hardware | Not started | Phases 2–5 |
 
-## Required tests not yet written
+## Suggested end-to-end run, once Docker is up
 
-- Firmware unit tests (ADC conversion, filter, calibration, OTA version comparison, rollback decision). Phase 4, against mocked ADC input.
-- Mobile tests (dashboard states, pairing, preferences). Phase 2.
-- Notification delivery and deduplication through a real FCM/APNs path. Phase 2.
-- Firestore security rules tests, using the emulator. Phase 1, once the Firestore repository exists.
-- Load and rate-limit tests at the transport layer.
+```bash
+docker compose up -d db mqtt
+# Add logins to the broker. Do NOT use -c here: it would wipe the existing file.
+docker compose exec mqtt mosquitto_passwd -b /mosquitto/config/passwd pp-server local-only-server-password
+docker compose exec mqtt mosquitto_passwd -b /mosquitto/config/passwd PP-000001 "<device token>"
+docker compose restart mqtt   # the broker reads the password file at startup
+cd server && DJANGO_DEBUG=1 MQTT_HOST=127.0.0.1 MQTT_PORT=1883 MQTT_TLS=0 MQTT_PASSWORD=local-only-server-password python manage.py runserver
+# In another terminal: provision a device (its token is printed), claim it, then run the simulator with the same token.
+python tools/device_simulator.py --device PP-000001 --token "<device token>" --mqtt-port 1883 --no-tls --server http://127.0.0.1:8000
+```
 
-## Hardware validation (Phase 5), not yet possible
+The device token is printed by `provision_device`. Use the same value for the device login on the broker and for the simulator.
 
-Each item needs physical evidence recorded with date, firmware version, and calibration version:
+Expected: the simulator reports its boot, the app's read-now request reaches the device over MQTT, and the simulator posts an answer that updates the device view.
+
+## Required tests still to write
+
+- Firmware unit tests (ADC conversion, filtering, calibration, reset reason mapping). Phase 4.
+- Broker ACL tests: a device can read only its own topic, and cannot write to others.
+- Settings tests for production startup refusal and secure cookie flags.
+- Notification delivery and deduplication, once FCM/APNs is connected.
+
+## Hardware validation (Phase 5)
+
+Each item needs dated physical evidence, firmware version, and calibration version:
 1. Pinout verified against the exact board.
-2. Regulator output at idle and at Wi-Fi transmit peaks.
+2. Regulator output at idle and during Wi-Fi transmit peaks.
 3. ADS1115 communicates over I²C.
-4. Divider and protection survive a fault (for example, a short on the divider input) without exceeding ADC limits.
+4. Divider and protection survive a short on the divider input without exceeding ADC limits.
 5. Captured ADC data and calibration fit.
-6. Wi-Fi reconnect after a real access point restart.
-7. Real power cut and restoration, with the backend's state and notifications recorded.
-8. OTA update success, interrupted download, and forced failed validation with rollback.
+6. Boot reading and reset reason are correct after a real power cut and restore.
+7. Read-now round trip over a real home router and the real broker.
+8. OTA update success, interrupted download, and forced validation failure with rollback.

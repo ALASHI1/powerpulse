@@ -1,0 +1,7 @@
+# Access rules. Devices only read their own command topic; the server writes commands.
+# %u is the MQTT username, which is the device id (for example PP-000001).
+
+pattern read powerpulse/%u/command
+
+user pp-server
+topic write powerpulse/#
