@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "rootDir": "."
+  },
+  "include": [
+    "packages/shared-types/src",
+    "packages/shared-types/tests",
+    "packages/device-protocol/src",
+    "packages/device-protocol/tests",
+    "backend/src",
+    "backend/tests",
+    "tools/device-simulator/src",
+    "tools/device-simulator/tests"
+  ]
+}
