@@ -4,7 +4,7 @@
 |---|---|---|
 | 0. Architecture | Architecture, decisions, version research | **Done** (rewritten for the Django design) |
 | 1. Server | Django API, device auth, boot and read-now, tests | **Done in code.** Not yet run in Docker, on Postgres, or deployed |
-| 1b. Hosting | Docker image, compose stack, broker, Cloud Run, Supabase | **Written, not run.** Blocked on Docker and the GCP billing account |
+| 1b. Hosting | Docker image, compose stack, broker, Cloud Run, Supabase | **Local stack running and verified.** Cloud deployment blocked on GCP billing |
 | 2. App | Expo app: sign-in, dashboard, read-now button, claim flow | **Not started** |
 | 3. Widgets | Native Android and iOS widgets | **Not started** |
 | 4. Firmware | ESP-IDF: ADC, boot report, MQTT subscribe, read-now answer, OTA design | **Not started** |
@@ -13,9 +13,9 @@
 
 ## Next steps, in order
 
-1. **Start Docker** (OrbStack) and run `docker compose build` and the test suite on Postgres.
-2. **Run the broker** locally and the end-to-end check in [testing/test-plan.md](testing/test-plan.md).
-3. **Enable billing** on the `powerpulsetech` GCP project, then create the e2-micro VM in us-central1 with Mosquitto and TLS.
+1. ~~Start Docker, build the image, run the tests on Postgres~~ Done locally. See [testing/test-plan.md](testing/test-plan.md).
+2. ~~Run the broker and the end-to-end check~~ Done locally, including access-control checks.
+3. **Enable billing** on the `powerpulsetech` GCP project (still closed for the active login), then create the e2-micro VM in us-central1 with Mosquitto and TLS.
 4. **Deploy** the server to Cloud Run with Supabase Postgres, and point the broker's `pp-server` login at it.
 5. **Decide** the open product questions: notification wording, whether brownout resets alert, and the stale threshold.
 6. **Phase 2:** the app, starting with sign-in and the read-now button.

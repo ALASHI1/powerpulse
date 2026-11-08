@@ -283,3 +283,30 @@ class ProvisionTests(Base):
         from django.core.management.base import CommandError
         with self.assertRaises(CommandError):
             call_command("provision_device", "PP-000009", "PULSE0O1", stdout=open("/dev/null", "w"))
+
+
+@override_settings(MQTT_BACKEND="aws_iot", AWS_IOT_ENDPOINT="example-ats.iot.us-east-1.amazonaws.com")
+class AwsIotPublishTests(TestCase):
+    def test_publishes_command_to_device_topic_through_iot_data_api(self):
+        client = mock.Mock()
+        with mock.patch("devices.mqtt._aws_iot_client", return_value=client):
+            mqtt.publish_command("PP-000001", {"type": "read_now", "request_id": "abc"})
+        client.publish.assert_called_once()
+        kwargs = client.publish.call_args.kwargs
+        self.assertEqual(kwargs["topic"], "powerpulse/PP-000001/command")
+        self.assertEqual(kwargs["qos"], 1)
+        self.assertIn('"request_id": "abc"', kwargs["payload"])
+
+    def test_iot_failure_becomes_broker_unavailable(self):
+        client = mock.Mock()
+        client.publish.side_effect = RuntimeError("network down")
+        with mock.patch("devices.mqtt._aws_iot_client", return_value=client):
+            with self.assertRaises(mqtt.BrokerUnavailable):
+                mqtt.publish_command("PP-000001", {"type": "read_now", "request_id": "abc"})
+
+    @override_settings(AWS_IOT_ENDPOINT="")
+    def test_missing_endpoint_is_refused_without_calling_aws(self):
+        with mock.patch("devices.mqtt._aws_iot_client") as factory:
+            with self.assertRaises(mqtt.BrokerUnavailable):
+                mqtt.publish_command("PP-000001", {"type": "read_now", "request_id": "abc"})
+            factory.assert_not_called()

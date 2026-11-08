@@ -27,7 +27,40 @@ def command_topic(device_id: str) -> str:
     return f"powerpulse/{device_id}/command"
 
 
+_iot_client = None
+
+
+def _aws_iot_client():
+    """IoT Data API client. Credentials come from the standard AWS environment variables."""
+    global _iot_client
+    if _iot_client is None:
+        import boto3
+
+        _iot_client = boto3.client(
+            "iot-data",
+            endpoint_url=f"https://{settings.AWS_IOT_ENDPOINT}",
+            region_name=settings.AWS_IOT_REGION,
+        )
+    return _iot_client
+
+
 def publish_command(device_id: str, payload: dict) -> None:
+    if settings.MQTT_BACKEND == "aws_iot":
+        return _publish_aws_iot(device_id, payload)
+    return _publish_mosquitto(device_id, payload)
+
+
+def _publish_aws_iot(device_id: str, payload: dict) -> None:
+    if not settings.AWS_IOT_ENDPOINT:
+        raise BrokerUnavailable("AWS_IOT_ENDPOINT is not configured.")
+    try:
+        _aws_iot_client().publish(topic=command_topic(device_id), qos=1, payload=json.dumps(payload))
+    except Exception as exc:  # botocore errors, network errors, missing credentials
+        logger.warning("aws iot publish failed device=%s error=%s", device_id, exc)
+        raise BrokerUnavailable(str(exc)) from exc
+
+
+def _publish_mosquitto(device_id: str, payload: dict) -> None:
     if not settings.MQTT_HOST:
         raise BrokerUnavailable("MQTT_HOST is not configured.")
 

@@ -25,8 +25,6 @@ firmware/**/sdkconfig.old
 .vscode/
 *.log
 
-# MQTT password file (hashes). Generated per environment, never committed.
-mqtt/passwd
 
 # Python server
 server/.venv/
@@ -34,3 +32,12 @@ server/db.sqlite3
 server/staticfiles/
 __pycache__/
 *.pyc
+
+# Broker access-control database (contains password hashes). Never commit.
+mqtt/dynamic-security.json
+
+# Local broker secrets. Never commit.
+mqtt/.env.local
+
+# Local compose secrets. Never commit.
+.env

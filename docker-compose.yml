@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: powerpulse
       POSTGRES_PASSWORD: local-only-password
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
@@ -19,8 +19,7 @@ services:
       - "127.0.0.1:1883:1883"
     volumes:
       - ./mqtt/mosquitto.dev.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mqtt/acl:/mosquitto/config/acl:ro
-      - ./mqtt/passwd:/mosquitto/config/passwd
+      - mqttdata:/mosquitto/data
 
   web:
     build: ./server
@@ -35,9 +34,10 @@ services:
       MQTT_PORT: "1883"
       MQTT_TLS: "0"
       MQTT_USERNAME: pp-server
-      MQTT_PASSWORD: local-only-server-password
+      MQTT_PASSWORD: ${MQTT_SERVER_PASSWORD:?set in .env (see mqtt/README.md)}
     ports:
       - "127.0.0.1:8080:8080"
 
 volumes:
   pgdata:
+  mqttdata:

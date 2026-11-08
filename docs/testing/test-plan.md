@@ -1,71 +1,95 @@
 # Test plan and results
 
-Every result here is labelled by what was actually run.
+Every result is labelled by what was actually run.
 
-## Run the tests
+## Run the server tests
+
+Against Postgres (the local compose database, host port 5433):
 
 ```bash
-cd server
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-DJANGO_DEBUG=1 python manage.py test devices
+docker compose up -d db
+cd server && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+DJANGO_DEBUG=1 DATABASE_URL=postgres://powerpulse:local-only-password@127.0.0.1:5433/powerpulse \
+  python manage.py test devices
 ```
 
-## Results (this milestone)
+Port 5433 is used because a local Postgres on this machine already holds 5432.
 
-| Suite | Tests | Result | Level |
+## Results
+
+### Automated (Django test runner)
+
+| Suite | Tests | Ran on | Result |
 |---|---|---|---|
-| Claim rules (correct, wrong, unknown, owned, expired, hashed, recorded) | 7 | Pass | Django test client, real SQLite |
-| Ownership and listing | 3 | Pass | Django test client |
-| Device authentication (missing, wrong, user-as-device, hash-only storage) | 4 | Pass | Django test client |
-| Boot reports (stored, idempotent, restoration candidate, crash reset, firmware change, validation) | 7 | Pass | Django test client |
-| Read-now and answers (publish, ownership, rate limit, broker down, answer, retry, unknown id, cross-device) | 10 | Pass | Django test client, broker **mocked** |
-| Staleness | 2 | Pass | Django test client |
-| Retention (old readings pruned, latest kept) | 1 | Pass | Django test client |
-| Provisioning (duplicate, bad code alphabet) | 2 | Pass | Management command |
-| **Total** | **34** | **All pass** | |
+| Claim rules | 7 | Postgres 16 (compose), SQLite | Pass |
+| Ownership and listing | 3 | Postgres 16, SQLite | Pass |
+| Device authentication | 4 | Postgres 16, SQLite | Pass |
+| Boot reports | 7 | Postgres 16, SQLite | Pass |
+| Read-now and answers | 10 | Postgres 16, SQLite. Broker **mocked** | Pass |
+| Staleness | 2 | Postgres 16, SQLite | Pass |
+| Retention | 1 | Postgres 16, SQLite | Pass |
+| Provisioning | 2 | Postgres 16, SQLite | Pass |
+| **Total** | **34** | | **All pass on both databases** |
 
-Manual check, against a local `runserver` with SQLite (not Postgres, not Docker):
+### Build and run (Docker, this machine)
 
-- Sign-in returns a token.
-- Claim with the printed code returns 201.
-- Device boot with `power_on` returns 202, sets the latest voltage, and creates a restoration candidate event.
-- Read-now returns 503 `BROKER_UNAVAILABLE`, because no broker is configured, and leaves no request behind.
-- Device view and event list return the expected data.
+| Check | Result |
+|---|---|
+| `docker compose build web` (Python 3.12 image, collectstatic) | Built |
+| Postgres and broker containers start | Pass |
+| Web container starts, runs migrations, answers HTTP | Pass (401 for an anonymous request, as designed) |
+
+### Broker and end-to-end (real Mosquitto 2.1.2 with Dynamic Security)
+
+| Check | Expected | Result |
+|---|---|---|
+| Device login, own command topic | Granted | Pass |
+| Device login, another device's topic | Denied | Pass |
+| Device login, wrong password | Refused | Pass |
+| Device publishes to its own command topic | Dropped, no subscriber receives it | Pass |
+| Server login publishes to a device | Accepted | Pass |
+| Server login subscribes | Denied | Pass |
+| read-now round trip: server publishes → device receives over MQTT → answers over HTTPS → device view updates | Pass (`[SIMULATED]` device, real broker, real server in Docker) |
+
+### AWS IoT Core (live, account 436599343044, region us-east-1)
+
+Run against the real AWS endpoint with real device certificates. Device `PP-000001` and a second test device `PP-000002`.
+
+| Check | Expected | Result |
+|---|---|---|
+| Device connects with its own certificate and client ID | Connected | Pass |
+| Device subscribes to its own command topic | Granted | Pass |
+| Server (publish-only key) publishes to a device's command topic | Delivered to that device | Pass |
+| Device receives the command on its own topic (read-now, end to end) | Received | Pass |
+| Device subscribes to another device's topic | No acknowledgement; nothing delivered | Pass (see note) |
+| Device 2 receives its own traffic while device 1 is blocked | Device 2 receives | Pass |
+| Device publishes into another device's topic | Not delivered | Pass |
+| Device certificate connects under another device's client ID | Refused | Pass |
+| Server key publishes outside `powerpulse/*` | Forbidden | Pass |
+| Server key publishes to `powerpulse/PP-000001/command` | Accepted | Pass |
+| Django: AWS publish path, unit tests (mocked boto3) | Pass | 3 tests added, 37 in total pass |
+
+Note on the cross-device subscribe check: the first run reported a false FAIL, because it counted an acknowledgement from the device's own, allowed subscription. In the re-runs, the device got no acknowledgement for the other device's topic and received nothing from it. In some runs the connection dropped, and in others it stayed open. Both are denials. We have not confirmed exactly how AWS handles each case, so treat this row as "denied, nothing delivered", not "disconnected".
+
+Not yet tested: the Django server publishing to live AWS from its own process (done only through the test client above), the device firmware, TLS from a real ESP32, and the 12-month free-tier usage limits.
+
+### Earlier manual check (before the broker change)
+
+Sign-in, claim with the printed code (201), boot report with `power_on` (202, creates a restoration candidate), read-now without a broker (503 `BROKER_UNAVAILABLE`, no request left behind), device view and events.
 
 ## Not yet run
 
-| Item | Why not | What it needs |
+| Item | Why | What it needs |
 |---|---|---|
-| Docker image build | Docker daemon not running | Start OrbStack, then `docker compose build` |
-| Postgres test run | Tests use SQLite | Run the tests against the compose Postgres |
-| Real Mosquitto broker: ACL, password file, TLS | Homebrew install failed on this machine; no Docker | Docker, or a working Homebrew |
-| Device simulator end to end over MQTT | Needs a broker | As above |
-| Deployed Cloud Run and Supabase | Not created | GCP billing account (see below) |
+| TLS on the broker (port 8883) | Local broker is plain MQTT on localhost | A domain name and certificate on the VM |
+| Production VM, Cloud Run, Supabase | Not created | GCP billing that is open for the project; Supabase password |
 | Firmware, app, widgets, hardware | Not started | Phases 2–5 |
-
-## Suggested end-to-end run, once Docker is up
-
-```bash
-docker compose up -d db mqtt
-# Add logins to the broker. Do NOT use -c here: it would wipe the existing file.
-docker compose exec mqtt mosquitto_passwd -b /mosquitto/config/passwd pp-server local-only-server-password
-docker compose exec mqtt mosquitto_passwd -b /mosquitto/config/passwd PP-000001 "<device token>"
-docker compose restart mqtt   # the broker reads the password file at startup
-cd server && DJANGO_DEBUG=1 MQTT_HOST=127.0.0.1 MQTT_PORT=1883 MQTT_TLS=0 MQTT_PASSWORD=local-only-server-password python manage.py runserver
-# In another terminal: provision a device (its token is printed), claim it, then run the simulator with the same token.
-python tools/device_simulator.py --device PP-000001 --token "<device token>" --mqtt-port 1883 --no-tls --server http://127.0.0.1:8000
-```
-
-The device token is printed by `provision_device`. Use the same value for the device login on the broker and for the simulator.
-
-Expected: the simulator reports its boot, the app's read-now request reaches the device over MQTT, and the simulator posts an answer that updates the device view.
 
 ## Required tests still to write
 
-- Firmware unit tests (ADC conversion, filtering, calibration, reset reason mapping). Phase 4.
-- Broker ACL tests: a device can read only its own topic, and cannot write to others.
-- Settings tests for production startup refusal and secure cookie flags.
+- Production settings: the server refuses to start without `DJANGO_SECRET_KEY`; secure cookie flags.
+- Broker: re-run the ACL checks above after any change to the setup scripts.
+- Firmware unit tests (ADC conversion, reset-reason mapping, read-now handling). Phase 4.
 - Notification delivery and deduplication, once FCM/APNs is connected.
 
 ## Hardware validation (Phase 5)

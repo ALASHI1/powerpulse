@@ -4,3 +4,5 @@ djangorestframework==3.18.3
 gunicorn==26.2.0
 paho-mqtt==2.2.0
 psycopg[binary]==3.3.8
+boto3==1.43.126
+botocore==1.43.126

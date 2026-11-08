@@ -5,7 +5,8 @@
 - **Device credentials are shared secrets**, one per device, stored as a hash on the server. A leaked device token lets someone impersonate that device until it's reprovisioned. There is no rotation endpoint yet.
 - **The claim code is short.** It's protected by a slow hash and a single-use, expiring window, but there is no per-device attempt limit yet.
 - **`DEVICE_ALREADY_CLAIMED` reveals that a device exists and is owned.** Accepted for now.
-- **The broker password file must be managed by hand** (`mosquitto_passwd`) for each device. This doesn't scale past a few hundred devices and should be automated.
+- **Each device is added to the broker by hand** (`mqtt/add-device.sh`). This is fine for a pilot but should be automated before scaling.
+- **The broker admin login is a single shared secret.** It lives in `mqtt/.env.local` locally and on the VM. Rotate it if it leaks.
 - **No rate limit on sign-in** (`/v1/auth/token`). Add before public launch.
 - **Admin-created accounts only.** There is no signup or password reset.
 

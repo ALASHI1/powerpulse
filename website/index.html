@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PowerPulse | Know when public power returns</title>
+  <meta name="description" content="PowerPulse is a Wi-Fi device that reports whether public power (NEPA) is available at your home, and lets you ask for a fresh reading from your phone.">
+  <style>
+    :root { --ink: #14202b; --muted: #5b6b7a; --accent: #f5a524; --bg: #fbfbf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+    header, main, footer { max-width: 760px; margin: 0 auto; padding: 0 1.25rem; }
+    header { padding-top: 3rem; }
+    h1 { font-size: 2.4rem; margin: 0 0 .5rem; }
+    h2 { font-size: 1.3rem; margin-top: 2.25rem; }
+    .lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 1.5rem; }
+    .cta { display: inline-block; background: var(--accent); color: var(--ink); padding: .7rem 1.2rem; border-radius: 8px; text-decoration: none; font-weight: 600; }
+    ul { padding-left: 1.2rem; }
+    li { margin-bottom: .4rem; }
+    .note { background: #fff; border: 1px solid #e5e2d8; border-radius: 10px; padding: 1rem 1.2rem; color: var(--muted); font-size: .95rem; }
+    footer { margin-top: 3rem; padding-bottom: 3rem; color: var(--muted); font-size: .9rem; border-top: 1px solid #e5e2d8; padding-top: 1rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PowerPulse</h1>
+    <p class="lede">Know when public power returns, even when you're away from home.</p>
+    <p><a class="cta" href="#contact">Get in touch</a></p>
+  </header>
+
+  <main>
+    <h2>What it does</h2>
+    <p>PowerPulse is a small Wi-Fi device that plugs into a public-power (NEPA) outlet. It reports when the device starts up, which tells you public power has come back, and it shows the estimated mains voltage. From the app, you can ask the device for a fresh reading at any time.</p>
+
+    <h2>How it works</h2>
+    <ul>
+      <li>The device reads the voltage when it starts up, and sends it to the cloud.</li>
+      <li>When you tap "Read now" in the app, the device takes a new reading and sends it back.</li>
+      <li>The device only makes outgoing connections, so nothing on your home network has to be opened up.</li>
+    </ul>
+
+    <h2>What it doesn't claim</h2>
+    <p>The voltage shown is an <strong>estimate</strong>, not a laboratory-grade measurement. A restart shows that power came back, but it can't prove the power was off before. We say "probably" for that reason.</p>
+
+    <div class="note">
+      PowerPulse is in development. Hardware validation is still in progress.
+    </div>
+
+    <h2 id="contact">Contact</h2>
+    <p>Email: <a href="mailto:hello@alashi.tech">hello@alashi.tech</a> <em>(placeholder, replace with your address)</em></p>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 PowerPulse. <em>Company legal name and registration details go here.</em></p>
+  </footer>
+</body>
+</html>

@@ -109,7 +109,14 @@ READ_NOW_MIN_INTERVAL_SECONDS = int(os.environ.get("PP_READ_NOW_MIN_INTERVAL_SEC
 # Raw readings older than this are deleted by `manage.py prune_readings`.
 READING_RETENTION_DAYS = int(os.environ.get("PP_READING_RETENTION_DAYS", "30"))
 
-# MQTT broker used to deliver "read now" commands to devices. Unset = feature disabled (503).
+# How "read now" commands reach devices.
+#   "aws_iot"   : AWS IoT Core, published with the IoT Data API (production).
+#   "mosquitto" : a Mosquitto broker over MQTT (local development).
+MQTT_BACKEND = os.environ.get("MQTT_BACKEND", "mosquitto")
+AWS_IOT_ENDPOINT = os.environ.get("AWS_IOT_ENDPOINT", "")
+AWS_IOT_REGION = os.environ.get("AWS_IOT_REGION", "us-east-1")
+
+# Mosquitto settings, used when MQTT_BACKEND is "mosquitto". Unset host = feature disabled (503).
 MQTT_HOST = os.environ.get("MQTT_HOST", "")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "8883"))
 MQTT_USERNAME = os.environ.get("MQTT_USERNAME", "")
