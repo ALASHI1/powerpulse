@@ -1,0 +1,26 @@
+# Production stack on the EC2 instance. Secrets live in /opt/powerpulse/.env on the server,
+# never in this repo. Caddy terminates HTTPS and proxies to Django.
+services:
+  web:
+    image: powerpulse-web:latest
+    restart: unless-stopped
+    env_file: .env
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

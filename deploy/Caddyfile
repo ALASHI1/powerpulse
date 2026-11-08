@@ -1,0 +1,9 @@
+# Automatic HTTPS (Let's Encrypt production). The DNS A record for this name must point at the server.
+{
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+powerpulse-api.alashi.tech {
+	encode gzip
+	reverse_proxy web:8080
+}

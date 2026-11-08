@@ -15,6 +15,7 @@ def env_bool(name: str, default: bool) -> bool:
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
 DEBUG = env_bool("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
 if not DEBUG and SECRET_KEY == "dev-only-insecure-key-change-me":
     raise RuntimeError("Set DJANGO_SECRET_KEY in production (DJANGO_DEBUG is off).")
@@ -66,6 +67,9 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+# Supabase's pooler runs in transaction mode, which doesn't support server-side prepared statements.
+if DATABASES["default"]["ENGINE"].endswith("postgresql"):
+    DATABASES["default"].setdefault("OPTIONS", {})["prepare_threshold"] = None
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
